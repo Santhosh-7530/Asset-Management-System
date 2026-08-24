@@ -1,0 +1,163 @@
+body {
+    background: #0f172a;
+    color: white;
+    margin: 0;
+    padding: 0;
+    font-family: "Segoe UI", sans-serif;
+}
+
+/* Cards */
+
+.card {
+    background: #1e293b;
+    border-radius: 20px;
+    border: none;
+    color: white;
+    box-shadow: 0px 8px 20px rgba(0, 0, 0, 0.25);
+}
+
+/* Sidebar */
+
+.sidebar {
+    background: linear-gradient(
+        180deg,
+        #111827,
+        #1e293b
+    );
+}
+
+/* Navbar */
+
+.navbar {
+    background: linear-gradient(
+        90deg,
+        #2563eb,
+        #1d4ed8
+    );
+}
+
+/* Dashboard Cards */
+
+.stat-card,
+.dashboard-card {
+    border-radius: 20px;
+    padding: 25px;
+    color: white;
+    transition: all 0.3s ease;
+    cursor: pointer;
+}
+
+.stat-card:hover,
+.dashboard-card:hover {
+    transform: translateY(-10px);
+    box-shadow: 0px 15px 35px rgba(0, 0, 0, 0.4);
+}
+
+/* Tables */
+
+.table {
+    color: white;
+}
+
+.table-dark {
+    background: #111827;
+}
+
+.table-hover tbody tr:hover {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+/* Forms */
+
+.form-control,
+.form-select {
+    background: #334155;
+    color: white;
+    border: 1px solid #475569;
+}
+
+.form-control:focus,
+.form-select:focus {
+    background: #334155;
+    color: white;
+    border-color: #3b82f6;
+    box-shadow: 0 0 10px rgba(59, 130, 246, 0.5);
+}
+
+/* Buttons */
+
+.btn-success {
+    background: #10b981;
+    border: none;
+}
+
+.btn-warning {
+    background: #f59e0b;
+    border: none;
+    color: white;
+}
+
+.btn-danger {
+    background: #ef4444;
+    border: none;
+}
+
+.btn-primary {
+    background: #3b82f6;
+    border: none;
+}
+
+/* Headings */
+
+h1,
+h2,
+h3,
+h4,
+h5 {
+    font-weight: 600;
+}
+
+/* Scrollbar */
+
+::-webkit-scrollbar {
+    width: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: #111827;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #475569;
+    border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #64748b;
+}
+
+/* Badges */
+
+.badge {
+    padding: 8px 12px;
+    font-size: 12px;
+    border-radius: 12px;
+}
+
+/* Dashboard Welcome Card */
+
+.welcome-card {
+    background: linear-gradient(
+        135deg,
+        #2563eb,
+        #7c3aed
+    );
+    border-radius: 20px;
+    color: white;
+}
+
+/* Smooth Animation */
+
+* {
+    transition: 0.2s ease-in-out;
+}
