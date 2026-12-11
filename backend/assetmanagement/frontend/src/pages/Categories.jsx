@@ -1,154 +1,207 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { FaEdit, FaFolderOpen, FaSearch, FaTrash } from "react-icons/fa";
 import api from "../services/api";
 import CategoryForm from "../components/CategoryForm";
-import Swal from "sweetalert2";
+import {
+    confirmAction,
+    getErrorMessage,
+    showError,
+    showSuccess
+} from "../utils/uiHelpers";
 
 function Categories() {
-
     const [categories, setCategories] = useState([]);
+    const [assets, setAssets] = useState([]);
+    const [selectedCategory, setSelectedCategory] = useState(null);
+    const [search, setSearch] = useState("");
+    const [loading, setLoading] = useState(true);
 
     const loadCategories = async () => {
         try {
-            const response = await api.get("/categories");
-            setCategories(response.data);
+            const [catRes, assetRes] = await Promise.all([
+                api.get("/categories"),
+                api.get("/assets")
+            ]);
+            setCategories(catRes.data || []);
+            setAssets(assetRes.data || []);
         } catch (error) {
             console.error(error);
+        } finally {
+            setLoading(false);
         }
     };
 
     useEffect(() => {
-        loadCategories();
+        let active = true;
+        Promise.all([api.get("/categories"), api.get("/assets")])
+            .then(([catRes, assetRes]) => {
+                if (!active) return;
+                setCategories(catRes.data || []);
+                setAssets(assetRes.data || []);
+            })
+            .catch((error) => console.error(error))
+            .finally(() => {
+                if (active) setLoading(false);
+            });
+        return () => {
+            active = false;
+        };
     }, []);
 
-    const deleteCategory = async (id) => {
+    const assetCountByCategory = useMemo(() => {
+        const counts = {};
+        assets.forEach((asset) => {
+            const catId = asset.category?.id;
+            if (catId) {
+                counts[catId] = (counts[catId] || 0) + 1;
+            }
+        });
+        return counts;
+    }, [assets]);
 
-        const result = await Swal.fire({
-            title: "Are you sure?",
-            text: "This category will be deleted.",
-            icon: "warning",
-            showCancelButton: true,
-            confirmButtonColor: "#d33",
-            cancelButtonColor: "#3085d6",
-            confirmButtonText: "Yes, Delete",
-            cancelButtonText: "Cancel"
+    const filteredCategories = useMemo(() => {
+        const term = search.trim().toLowerCase();
+        return categories.filter(
+            (cat) =>
+                !term ||
+                (cat.name || "").toLowerCase().includes(term) ||
+                (cat.description || "").toLowerCase().includes(term)
+        );
+    }, [categories, search]);
+
+    const deleteCategory = async (id) => {
+        const result = await confirmAction({
+            title: "Delete Category?",
+            text: "Categories linked to existing assets cannot be deleted.",
+            confirmText: "Yes, Delete"
         });
 
-        if (!result.isConfirmed) {
-            return;
-        }
+        if (!result.isConfirmed) return;
 
         try {
-
             await api.delete(`/categories/${id}`);
-
-            setCategories(
-                categories.filter(
-                    (category) => category.id !== id
-                )
-            );
-
-            Swal.fire({
-                icon: "success",
-                title: "Success",
-                text: "✅ Category Deleted Successfully",
-                timer: 2000,
-                showConfirmButton: false
-            });
-
+            setCategories((prev) => prev.filter((c) => c.id !== id));
+            if (selectedCategory?.id === id) setSelectedCategory(null);
+            showSuccess("Category deleted successfully.");
         } catch (error) {
-
             console.error(error);
-
-            Swal.fire({
-                icon: "error",
-                title: "Cannot Delete",
-                text: "Category is assigned to assets. Remove assets first."
-            });
+            showError(
+                getErrorMessage(error, "Category is assigned to assets. Reassign or remove assets first."),
+                "Cannot Delete Category"
+            );
         }
     };
 
     return (
-        <div className="container-fluid">
+        <div className="d-flex flex-column gap-4">
+            <CategoryForm
+                key={selectedCategory?.id || "new"}
+                selectedCategory={selectedCategory}
+                refreshCategories={loadCategories}
+                clearSelection={() => setSelectedCategory(null)}
+            />
 
-            <div className="card shadow border-0 mb-4">
-                <div className="card-body">
-                    <CategoryForm />
+            <div className="ams-card">
+                <div className="ams-card-header">
+                    <div className="d-flex align-items-center gap-2">
+                        <FaFolderOpen className="text-success" />
+                        <div>
+                            <h6 className="mb-0 fw-bold text-white">
+                                Categories ({filteredCategories.length})
+                            </h6>
+                            <small style={{ color: "var(--ams-muted)" }}>
+                                Organize inventory into structured equipment groups
+                            </small>
+                        </div>
+                    </div>
+
+                    <div className="position-relative">
+                        <FaSearch
+                            size={13}
+                            style={{
+                                position: "absolute",
+                                left: 12,
+                                top: "50%",
+                                transform: "translateY(-50%)",
+                                color: "var(--ams-subtle)"
+                            }}
+                        />
+                        <input
+                            type="text"
+                            className="form-control form-control-sm"
+                            style={{ paddingLeft: "2.1rem", minWidth: "220px" }}
+                            placeholder="Search categories..."
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                        />
+                    </div>
                 </div>
-            </div>
 
-            <div className="card shadow border-0">
-
-                <div className="card-header bg-success text-white">
-                    <h3 className="mb-0">
-                        📁 Categories
-                    </h3>
-                </div>
-
-                <div className="card-body">
-
-                    <table className="table table-striped table-hover align-middle">
-
-                        <thead className="table-dark">
+                <div className="ams-table-wrap">
+                    <table className="ams-table">
+                        <thead>
                             <tr>
-                                <th>Name</th>
+                                <th>Category Name</th>
                                 <th>Description</th>
-                                <th width="180">Actions</th>
+                                <th>Linked Assets</th>
+                                <th style={{ width: "160px" }}>Actions</th>
                             </tr>
                         </thead>
-
                         <tbody>
-
-                            {categories.length > 0 ? (
-
-                                categories.map((category) => (
-
-                                    <tr key={category.id}>
-
-                                        <td>{category.name}</td>
-
-                                        <td>{category.description}</td>
-
-                                        <td>
-
-                                            <button
-                                                className="btn btn-danger btn-sm"
-                                                onClick={() =>
-                                                    deleteCategory(category.id)
-                                                }
-                                            >
-                                                Delete
-                                            </button>
-
-                                        </td>
-
-                                    </tr>
-
-                                ))
-
-                            ) : (
-
+                            {loading ? (
                                 <tr>
-                                    <td
-                                        colSpan="3"
-                                        className="text-center"
-                                    >
-                                        No Categories Found
+                                    <td colSpan="4" className="text-center py-4" style={{ color: "var(--ams-muted)" }}>
+                                        Loading categories...
                                     </td>
                                 </tr>
-
+                            ) : filteredCategories.length > 0 ? (
+                                filteredCategories.map((category) => (
+                                    <tr key={category.id}>
+                                        <td className="fw-semibold text-white">{category.name}</td>
+                                        <td style={{ color: "var(--ams-muted)" }}>
+                                            {category.description || "—"}
+                                        </td>
+                                        <td>
+                                            <span className="ams-badge ams-badge-primary">
+                                                {assetCountByCategory[category.id] || 0} assets
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <div className="d-flex gap-2">
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-sm btn-outline-info d-inline-flex align-items-center gap-1"
+                                                    onClick={() => {
+                                                        setSelectedCategory(category);
+                                                        window.scrollTo({ top: 0, behavior: "smooth" });
+                                                    }}
+                                                >
+                                                    <FaEdit size={12} /> Edit
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1"
+                                                    onClick={() => deleteCategory(category.id)}
+                                                >
+                                                    <FaTrash size={11} /> Delete
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))
+                            ) : (
+                                <tr>
+                                    <td colSpan="4" className="text-center py-4" style={{ color: "var(--ams-muted)" }}>
+                                        No categories found.
+                                    </td>
+                                </tr>
                             )}
-
                         </tbody>
-
                     </table>
-
                 </div>
-
             </div>
-
         </div>
     );
 }
 
 export default Categories;
-

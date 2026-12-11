@@ -29,3 +29,8 @@ Thumbs.db
 ehthumbs.db
 Desktop.ini
 $RECYCLE.BIN/
+
+# Logs & Environment
+*.log
+.env
+.env.local

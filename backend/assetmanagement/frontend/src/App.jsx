@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 
 import Navbar from "./components/Navbar";
@@ -10,22 +11,20 @@ import Assets from "./pages/Assets";
 import Allocations from "./pages/Allocations";
 
 function App() {
+    const [sidebarOpen, setSidebarOpen] = useState(false);
+
     return (
         <BrowserRouter>
-            <div className="d-flex">
+            <div className="ams-shell">
+                <Sidebar
+                    isOpen={sidebarOpen}
+                    onClose={() => setSidebarOpen(false)}
+                />
 
-                {/* Sidebar */}
-                <Sidebar />
+                <div className="ams-main">
+                    <Navbar onMenuClick={() => setSidebarOpen(true)} />
 
-                {/* Main Content */}
-                <div className="flex-grow-1">
-
-                    {/* Navbar */}
-                    <Navbar />
-
-                    {/* Page Content */}
-                    <div className="container mt-4">
-
+                    <main className="ams-content">
                         <Routes>
                             <Route path="/" element={<Dashboard />} />
                             <Route path="/dashboard" element={<Dashboard />} />
@@ -34,11 +33,8 @@ function App() {
                             <Route path="/assets" element={<Assets />} />
                             <Route path="/allocations" element={<Allocations />} />
                         </Routes>
-
-                    </div>
-
+                    </main>
                 </div>
-
             </div>
         </BrowserRouter>
     );

@@ -4,6 +4,8 @@ import com.ams.assetmanagement.dto.AssetRequestDto;
 import com.ams.assetmanagement.dto.AssetResponseDto;
 import com.ams.assetmanagement.entity.Asset;
 import com.ams.assetmanagement.entity.AssetCategory;
+import com.ams.assetmanagement.exception.ResourceNotFoundException;
+import com.ams.assetmanagement.repository.AllocationRepository;
 import com.ams.assetmanagement.repository.AssetCategoryRepository;
 import com.ams.assetmanagement.repository.AssetRepository;
 import org.springframework.stereotype.Service;
@@ -16,82 +18,102 @@ public class AssetService {
 
     private final AssetRepository assetRepository;
     private final AssetCategoryRepository assetCategoryRepository;
+    private final AllocationRepository allocationRepository;
 
     public AssetService(
             AssetRepository assetRepository,
-            AssetCategoryRepository assetCategoryRepository) {
+            AssetCategoryRepository assetCategoryRepository,
+            AllocationRepository allocationRepository) {
 
         this.assetRepository = assetRepository;
         this.assetCategoryRepository = assetCategoryRepository;
+        this.allocationRepository = allocationRepository;
     }
 
     public AssetResponseDto createAsset(AssetRequestDto request) {
+        String assetTag = request.getAssetTag().trim();
+        String serialNumber = request.getSerialNumber().trim();
 
-        AssetCategory category =
-                assetCategoryRepository.findById(request.getCategoryId())
-                        .orElseThrow(() ->
-                                new RuntimeException("Category not found"));
+        if (assetRepository.existsByAssetTagIgnoreCase(assetTag)) {
+            throw new IllegalStateException("Asset Tag '" + assetTag + "' already exists.");
+        }
+        if (assetRepository.existsBySerialNumberIgnoreCase(serialNumber)) {
+            throw new IllegalStateException("Serial Number '" + serialNumber + "' already exists.");
+        }
+
+        AssetCategory category = assetCategoryRepository.findById(request.getCategoryId())
+                .orElseThrow(() -> new ResourceNotFoundException("Category not found"));
 
         Asset asset = Asset.builder()
-                .assetTag(request.getAssetTag())
-                .assetName(request.getAssetName())
-                .serialNumber(request.getSerialNumber())
-                .status(request.getStatus())
+                .assetTag(assetTag)
+                .assetName(request.getAssetName().trim())
+                .serialNumber(serialNumber)
+                .status(normalizeStatus(request.getStatus()))
                 .purchaseDate(request.getPurchaseDate())
                 .category(category)
                 .build();
 
-        Asset saved = assetRepository.save(asset);
-
-        return AssetResponseDto.builder()
-                .id(saved.getId())
-                .assetTag(saved.getAssetTag())
-                .assetName(saved.getAssetName())
-                .serialNumber(saved.getSerialNumber())
-                .status(saved.getStatus())
-                .purchaseDate(saved.getPurchaseDate())
-                .categoryName(saved.getCategory().getName())
-                .build();
+        return toDto(assetRepository.save(asset));
     }
 
     public List<Asset> getAllAssets() {
         return assetRepository.findAll();
     }
 
-    public AssetResponseDto updateAsset(
-            UUID id,
-            AssetRequestDto request) {
-
+    public AssetResponseDto updateAsset(UUID id, AssetRequestDto request) {
         Asset asset = assetRepository.findById(id)
-                .orElseThrow(() ->
-                        new RuntimeException("Asset not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Asset not found"));
 
-        AssetCategory category =
-                assetCategoryRepository.findById(request.getCategoryId())
-                        .orElseThrow(() ->
-                                new RuntimeException("Category not found"));
+        String assetTag = request.getAssetTag().trim();
+        String serialNumber = request.getSerialNumber().trim();
 
-        asset.setAssetTag(request.getAssetTag());
-        asset.setAssetName(request.getAssetName());
-        asset.setSerialNumber(request.getSerialNumber());
-        asset.setStatus(request.getStatus());
+        if (assetRepository.existsByAssetTagIgnoreCaseAndIdNot(assetTag, id)) {
+            throw new IllegalStateException("Asset Tag '" + assetTag + "' already exists.");
+        }
+        if (assetRepository.existsBySerialNumberIgnoreCaseAndIdNot(serialNumber, id)) {
+            throw new IllegalStateException("Serial Number '" + serialNumber + "' already exists.");
+        }
+
+        AssetCategory category = assetCategoryRepository.findById(request.getCategoryId())
+                .orElseThrow(() -> new ResourceNotFoundException("Category not found"));
+
+        asset.setAssetTag(assetTag);
+        asset.setAssetName(request.getAssetName().trim());
+        asset.setSerialNumber(serialNumber);
+        asset.setStatus(normalizeStatus(request.getStatus()));
         asset.setPurchaseDate(request.getPurchaseDate());
         asset.setCategory(category);
 
-        Asset updated = assetRepository.save(asset);
-
-        return AssetResponseDto.builder()
-                .id(updated.getId())
-                .assetTag(updated.getAssetTag())
-                .assetName(updated.getAssetName())
-                .serialNumber(updated.getSerialNumber())
-                .status(updated.getStatus())
-                .purchaseDate(updated.getPurchaseDate())
-                .categoryName(updated.getCategory().getName())
-                .build();
+        return toDto(assetRepository.save(asset));
     }
 
     public void deleteAsset(UUID id) {
+        if (!assetRepository.existsById(id)) {
+            throw new ResourceNotFoundException("Asset not found");
+        }
+        if (allocationRepository.existsByAssetId(id)) {
+            throw new IllegalStateException("Cannot delete an asset with allocation history. Delete its allocations first.");
+        }
         assetRepository.deleteById(id);
+    }
+
+    private String normalizeStatus(String status) {
+        if (status == null || status.isBlank()) {
+            return "AVAILABLE";
+        }
+        String normalized = status.trim().toUpperCase();
+        return "ALLOCATED".equals(normalized) ? "ASSIGNED" : normalized;
+    }
+
+    private AssetResponseDto toDto(Asset asset) {
+        return AssetResponseDto.builder()
+                .id(asset.getId())
+                .assetTag(asset.getAssetTag())
+                .assetName(asset.getAssetName())
+                .serialNumber(asset.getSerialNumber())
+                .status(asset.getStatus())
+                .purchaseDate(asset.getPurchaseDate())
+                .categoryName(asset.getCategory().getName())
+                .build();
     }
 }

@@ -8,7 +8,12 @@ import lombok.Data;
 public class DashboardResponseDto {
 
     private long totalEmployees;
+    private long activeEmployees;
     private long totalCategories;
     private long totalAssets;
+    private long availableAssets;
+    private long assignedAssets;
+    private long maintenanceAssets;
     private long totalAllocations;
+    private long activeAllocations;
 }

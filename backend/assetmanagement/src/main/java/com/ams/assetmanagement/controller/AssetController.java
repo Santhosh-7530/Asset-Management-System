@@ -4,6 +4,7 @@ import com.ams.assetmanagement.dto.AssetRequestDto;
 import com.ams.assetmanagement.dto.AssetResponseDto;
 import com.ams.assetmanagement.entity.Asset;
 import com.ams.assetmanagement.service.AssetService;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -20,9 +21,7 @@ public class AssetController {
     }
 
     @PostMapping
-    public AssetResponseDto createAsset(
-            @RequestBody AssetRequestDto request) {
-
+    public AssetResponseDto createAsset(@Valid @RequestBody AssetRequestDto request) {
         return assetService.createAsset(request);
     }
 
@@ -34,8 +33,7 @@ public class AssetController {
     @PutMapping("/{id}")
     public AssetResponseDto updateAsset(
             @PathVariable UUID id,
-            @RequestBody AssetRequestDto request) {
-
+            @Valid @RequestBody AssetRequestDto request) {
         return assetService.updateAsset(id, request);
     }
 

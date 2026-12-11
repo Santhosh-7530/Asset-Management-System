@@ -5,10 +5,12 @@ import com.ams.assetmanagement.dto.AllocationResponseDto;
 import com.ams.assetmanagement.entity.Allocation;
 import com.ams.assetmanagement.entity.Asset;
 import com.ams.assetmanagement.entity.Employee;
+import com.ams.assetmanagement.exception.ResourceNotFoundException;
 import com.ams.assetmanagement.repository.AllocationRepository;
 import com.ams.assetmanagement.repository.AssetRepository;
 import com.ams.assetmanagement.repository.EmployeeRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -31,48 +33,33 @@ public class AllocationService {
         this.assetRepository = assetRepository;
     }
 
-    public AllocationResponseDto assignAsset(
-            AllocationRequestDto request) {
+    @Transactional
+    public AllocationResponseDto assignAsset(AllocationRequestDto request) {
+        Employee employee = employeeRepository.findById(request.getEmployeeId())
+                .orElseThrow(() -> new ResourceNotFoundException("Employee not found"));
 
-        System.out.println("========== DEBUG ==========");
-        System.out.println("Employee ID = " + request.getEmployeeId());
-        System.out.println("Asset ID = " + request.getAssetId());
+        if (!"ACTIVE".equalsIgnoreCase(employee.getStatus())) {
+            throw new IllegalStateException("Cannot assign asset to an inactive employee.");
+        }
 
-        System.out.println("----- All Employees -----");
-        employeeRepository.findAll()
-                .forEach(e ->
-                        System.out.println(
-                                e.getId() + " | " + e.getFullName()));
+        Asset asset = assetRepository.findById(request.getAssetId())
+                .orElseThrow(() -> new ResourceNotFoundException("Asset not found"));
 
-        System.out.println("----- All Assets -----");
-        assetRepository.findAll()
-                .forEach(a ->
-                        System.out.println(
-                                a.getId() + " | " + a.getAssetName()));
-
-        System.out.println("===========================");
-
-        Employee employee = employeeRepository.findById(
-                        request.getEmployeeId())
-                .orElseThrow(() ->
-                        new RuntimeException("Employee not found"));
-
-        Asset asset = assetRepository.findById(
-                        request.getAssetId())
-                .orElseThrow(() ->
-                        new RuntimeException("Asset not found"));
-
-        if ("ASSIGNED".equals(asset.getStatus())) {
-            throw new RuntimeException("Asset is already assigned");
+        if (!"AVAILABLE".equalsIgnoreCase(asset.getStatus())) {
+            throw new IllegalStateException("Asset is currently " + asset.getStatus() + " and cannot be assigned.");
         }
 
         asset.setStatus("ASSIGNED");
         assetRepository.save(asset);
 
+        LocalDate assignedDate = request.getAllocationDate() != null
+                ? request.getAllocationDate()
+                : LocalDate.now();
+
         Allocation allocation = Allocation.builder()
                 .employee(employee)
                 .asset(asset)
-                .assignedDate(LocalDate.now())
+                .assignedDate(assignedDate)
                 .status("ASSIGNED")
                 .build();
 
@@ -88,26 +75,42 @@ public class AllocationService {
     }
 
     public List<Allocation> getAllAllocations() {
-        return allocationRepository.findAll();
+        return allocationRepository.findAllByOrderByAssignedDateDesc();
     }
 
+    @Transactional
     public Allocation returnAsset(UUID allocationId) {
-
         Allocation allocation = allocationRepository.findById(allocationId)
-                .orElseThrow(() ->
-                        new RuntimeException("Allocation not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Allocation not found"));
+
+        if ("RETURNED".equalsIgnoreCase(allocation.getStatus())) {
+            throw new IllegalStateException("Asset has already been returned for this allocation.");
+        }
 
         allocation.setReturnDate(LocalDate.now());
         allocation.setStatus("RETURNED");
 
         Asset asset = allocation.getAsset();
-        asset.setStatus("AVAILABLE");
-        assetRepository.save(asset);
+        if (asset != null) {
+            asset.setStatus("AVAILABLE");
+            assetRepository.save(asset);
+        }
 
         return allocationRepository.save(allocation);
     }
 
+    @Transactional
     public void deleteAllocation(UUID id) {
-        allocationRepository.deleteById(id);
+        Allocation allocation = allocationRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Allocation not found"));
+
+        // Restore asset availability when removing an unreturned allocation.
+        if (!"RETURNED".equalsIgnoreCase(allocation.getStatus()) && allocation.getAsset() != null) {
+            Asset asset = allocation.getAsset();
+            asset.setStatus("AVAILABLE");
+            assetRepository.save(asset);
+        }
+
+        allocationRepository.delete(allocation);
     }
 }
